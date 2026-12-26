@@ -1,0 +1,11 @@
+.DS_Store
+.pio/
+
+build/
+
+#  Pyton virtual envronment.
+__pycache__/
+*.pyc
+venv/
+
+secrets.py
