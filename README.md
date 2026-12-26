@@ -1,8 +1,8 @@
-PrusaPoller (Prusa MK3 to MQTT Alarm Bridge)
+# PrusaPoller (Prusa MK3 to MQTT Alarm Bridge)
 
 A lightweight Python polling bridge and Mosquitto MQTT setup that monitors an Original Prusa i3 MK3 (via PrusaLink on a Raspberry Pi) and publishes printer state transitions to a local MQTT broker for an alarm system.
 
-System Architecture
+## System Architecture
 
 Show Code
 Download diagram SVG
@@ -105,3 +105,8 @@ Project Status & Roadmap
 • [x] Initialize Git repository with .gitignore and isolated secrets.py
 • [ ] Verify severity digit mappings (0–5) against physical alarm hardware
 • [ ] Automate startup via a .bat launcher / Windows Task Scheduler (or migrate service directly to the Raspberry Pi)
+
+
+## Working to a Krake 
+As seen on the web interface  
+<img width="656" height="456" alt="image" src="https://github.com/user-attachments/assets/b2c53f49-8a4c-4701-be97-22677d036a8a" />
