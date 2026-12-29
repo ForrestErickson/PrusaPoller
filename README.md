@@ -12,9 +12,8 @@ How It Works
 1. Polling the RPi–Printer (192.168.1.51):
 	• The 8-bit MK3 (firmware 3.12.2) with PrusaLink 0.6.1 predates Prusa's modern 32-bit xBuddy WebSocket architecture and cannot natively push MQTT messages.
 	• Instead, prusa_poll.py polls PrusaLink's local REST API (http://192.168.1.51/api/printer) every 5 seconds using HTTP Digest Authentication.
-2. MQTT Broker (192.168.1.103:1883):
-	• Eclipse Mosquitto runs as an automatic background service on the Windows 10 host (C:\Program Files (x86)\Mosquitto).
-	• Configured with listener 1883 and allow_anonymous true (with an inbound Windows Firewall rule on TCP port 1883) so devices on the 192.168.1.x subnet can subscribe.
+2. MQTT Broker (192.168.1.124:1883):
+	• Eclipse Mosquitto runs as an APP on a HomeAssistant OS on a Rpi. 
 	• Messages are published with retain=True so the alarm system receives the last known printer status immediately upon connecting or reconnecting.
 3. Python Polling Bridge (prusa_poll.py):
 	• Edge Detection: Tracks last_state in memory and only publishes when the printer's state actually changes.
