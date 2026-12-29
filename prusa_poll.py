@@ -12,20 +12,23 @@ logger = logging.getLogger()
 logging.basicConfig(level=logging.DEBUG)
 
 PRINTER_URL = "http://192.168.1.51/api/printer"
-BROKER = "192.168.1.103"         # Your Windows 10 Mosquitto broker IP
+# BROKER = "192.168.1.103"         # Your Windows 10 Mosquitto broker IP
+BROKER = "192.168.1.124"         # HomeAssistant on RPi
 ALARM_TOPIC = "F4650BBB3ED8_ALM" # Your alarm system's subscribed topic
 
 # Map PrusaLink states to your alarm digit {0..5} and message (max 40 chars)
 STATE_MAP = {
     "Operational": (0, "Operational"),
-    "Printing":    (2, "Printing"),
+    "Printing":    (1, "Printing"),
     "Finishing":   (2, "Finishing"),
-    "Paused":      (4, "Paused - Check Printer"),
-    "Error":       (5, "Printer Error"),
+    "Paused":      (3, "Paused - Check Printer"),
+    "Error":       (4, "Printer Error"),
     "Offline":     (5, "Printer Offline"),
 }
 
 client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+# client.connect(BROKER, 1883, 60)
+client.username_pw_set(USERNAME, PASSWORD) 
 client.connect(BROKER, 1883, 60)
 client.loop_start()
 
