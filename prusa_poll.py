@@ -1,6 +1,6 @@
 import time
 import threading
-import msvcrt  # Built-in Windows module for non-blocking keypress detection
+import msvcrt
 import requests
 from requests.auth import HTTPDigestAuth
 import paho.mqtt.client as mqtt
@@ -10,18 +10,23 @@ import logging
 logger = logging.getLogger()
 logging.basicConfig(level=logging.DEBUG)
 
-PRINTER_URL = "http://192.168.1.51/api/printer"
-BROKER = "192.168.1.124"  # HomeAssistant on RPi
+PRINTER_HOST = "192.168.1.51"
+PRINTER_URL = f"http://{PRINTER_HOST}/api/printer"
+JOB_URL = f"http://{PRINTER_HOST}/api/job"
+
+BROKER = "192.168.1.124"
 ALARM_TOPIC = "F4650BBB3ED8_ALM"
 
 STATE_MAP = {
-#    "Operational": (0, "Operational"),
-    "Operational": (1, "Operational"),
-    "Printing": (1, "Printing"),
-    "Finishing": (2, "Finishing"),
-    "Paused": (3, "Paused - Check Printer"),
-    "Error": (4, "Printer Error"),
-    "Offline": (5, "Printer Offline"),
+    "Operational": (0, "Operational"),
+    "Busy":        (0, "Printer Busy"),
+    "Printing":    (1, "Printing"),
+    "Finishing":   (2, "Finishing"),
+    "Pausing":     (3, "Pausing Print"),
+    "Paused":      (3, "Paused - Check Printer"),
+    "Cancelling":  (3, "Cancelling Print"),
+    "Error":       (4, "Printer Error"),
+    "Offline":     (5, "Printer Offline"),
 }
 
 client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
@@ -29,9 +34,7 @@ client.username_pw_set(USERNAME, PASSWORD)
 client.connect(BROKER, 1883, 60)
 client.loop_start()
 
-# Threading event to trigger an immediate poll and publish
 force_update_event = threading.Event()
-
 
 def send_alarm_msg(digit, text):
     clean_text = str(text)[:40]
@@ -39,15 +42,29 @@ def send_alarm_msg(digit, text):
     client.publish(ALARM_TOPIC, payload, retain=True)
     print(f"Published to {ALARM_TOPIC}: {repr(payload)}")
 
-
 def send_raw_msg(payload):
-    """Publishes a raw string payload directly to the MQTT topic."""
     client.publish(ALARM_TOPIC, payload, retain=True)
     print(f"Published to {ALARM_TOPIC}: {repr(payload)}")
 
+def get_printing_text(auth):
+    """Fetches progress % and filename from /api/job, formatted to <= 40 chars."""
+    try:
+        jr = requests.get(JOB_URL, auth=auth, timeout=5)
+        if jr.status_code == 200:
+            jdata = jr.json()
+            pct = jdata.get("progress", {}).get("completion")
+            raw_name = jdata.get("job", {}).get("file", {}).get("name") or ""
+            # Strip .gcode extension to save 6 characters
+            short_name = raw_name.removesuffix(".gcode")
+            if pct is not None and short_name:
+                return f"{round(pct)}% {short_name}"[:40]
+            elif pct is not None:
+                return f"Printing {round(pct)}%"
+    except requests.exceptions.RequestException:
+        pass
+    return "Printing"
 
 def key_listener():
-    """Listens for keypresses in the terminal without blocking the main loop."""
     while True:
         if msvcrt.kbhit():
             key = msvcrt.getch().lower()
@@ -57,48 +74,52 @@ def key_listener():
             elif key == b"i":
                 print("\n[Manual Trigger] Sending 'i' to MQTT...")
                 send_raw_msg("i")
-        time.sleep(0.05)  # Prevent high CPU usage
+        time.sleep(0.05)
 
-
-# Start the background key listener as a daemon so it exits when you press Ctrl+C
 listener_thread = threading.Thread(target=key_listener, daemon=True)
 listener_thread.start()
 
 last_state = None
+last_published = None  # Tracks (digit, msg) so percentage changes also publish
+auth = HTTPDigestAuth(USERNAME, PASSWORD)
+
 print(f"Polling PrusaLink (192.168.1.51) -> {ALARM_TOPIC} on {BROKER}...")
 print("Controls: 'U' = Force status update | 'I' = Publish 'i' | Ctrl+C = Stop")
 
 while True:
-    # Check if the manual trigger was activated, then reset the flag
     forced = force_update_event.is_set()
     force_update_event.clear()
 
     try:
-        r = requests.get(
-            PRINTER_URL, auth=HTTPDigestAuth(USERNAME, PASSWORD), timeout=5
-        )
+        r = requests.get(PRINTER_URL, auth=auth, timeout=5)
         if r.status_code == 200:
             data = r.json()
             state = data["state"]["text"]
 
-            # Publish if the state changed OR if the user forced an update
-            if state != last_state or forced:
-                if state == "Operational" and last_state in ("Printing", "Finishing") and not forced:
-                    send_alarm_msg(1, "Print Done")
-                else:
-                    digit, msg = STATE_MAP.get(state, (3, state))
-                    send_alarm_msg(digit, msg)
-                last_state = state
+            if state == "Operational" and last_state in ("Printing", "Finishing") and not forced:
+                digit, msg = 1, "Print Done"
+            elif state == "Printing":
+                digit = 1
+                msg = get_printing_text(auth)
+            else:
+                digit, msg = STATE_MAP.get(state, (3, state))
+
+            # Publish if the message changed (new state OR new %) or user pressed 'U'
+            if (digit, msg) != last_published or forced:
+                send_alarm_msg(digit, msg)
+                last_published = (digit, msg)
+
+            last_state = state
         else:
             print(f"HTTP {r.status_code}: Check your username or password.")
 
     except requests.exceptions.RequestException:
-        if last_state != "Offline" or forced:
-            digit, msg = STATE_MAP["Offline"]
+        digit, msg = STATE_MAP["Offline"]
+        if (digit, msg) != last_published or forced:
             send_alarm_msg(digit, msg)
-            last_state = "Offline"
+            last_published = (digit, msg)
+        last_state = "Offline"
     except Exception as e:
         print(f"Unexpected error: {e}")
 
-    # Wait 5 seconds, OR wake up immediately if 'U' is pressed
     force_update_event.wait(timeout=5)
