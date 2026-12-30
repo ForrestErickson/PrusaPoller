@@ -105,7 +105,22 @@ Project Status & Roadmap
 • [ ] Verify severity digit mappings (0–5) against physical alarm hardware
 • [ ] Automate startup via a .bat launcher / Windows Task Scheduler (or migrate service directly to the Raspberry Pi)
 
-
-## Working to a Krake 
+## Tools For Testing
+### Working to a Krake 
 As seen on the web interface  
 <img width="656" height="456" alt="image" src="https://github.com/user-attachments/assets/b2c53f49-8a4c-4701-be97-22677d036a8a" />
+
+### Testing with a terminal MQTT Subscription to Topic
+
+Replace in below NAMEHERE with your User Name Replace PW with your password.  
+Then paste this in a terminal window:  
+```batch
+"C:\Program Files (x86)\Mosquitto\mosquitto_sub.exe" ^
+  -h 192.168.1.124 ^
+  --username NAMEHERE ^
+  --pw "PW" ^
+  -t "F4650BBB3ED8_ALM" ^
+  -t "F4650BBB3ED8_ACK" ^
+  -F "[@Y-@m-@d @H:@M:@S] %t: %p"
+```
+
